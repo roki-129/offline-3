@@ -1,0 +1,168 @@
+import math
+from utils import GameState
+
+class Heuristics:
+    @staticmethod
+    def orb_count_difference(state: GameState, player: str) -> float:
+        """
+        Heuristic 1: Simple orb count difference
+        Returns difference between player's orbs and opponent's orbs
+        """
+        opponent = 'B' if player == 'R' else 'R'
+        return state.count_orbs(player) - state.count_orbs(opponent)
+    
+    @staticmethod
+    def territory_control(state: GameState, player: str) -> float:
+        """
+        Heuristic 2: Territory control
+        Returns difference in number of cells controlled
+        """
+        opponent = 'B' if player == 'R' else 'R'
+        return state.count_cells(player) - state.count_cells(opponent)
+    
+    @staticmethod
+    def critical_mass_proximity(state: GameState, player: str) -> float:
+        """
+        Heuristic 3: Critical mass proximity
+        Rewards cells that are close to exploding
+        """
+        score = 0
+        opponent = 'B' if player == 'R' else 'R'
+        
+        for row in range(state.rows):
+            for col in range(state.cols):
+                cell = state.board[row][col]
+                if cell['count'] > 0:
+                    critical_mass = state.get_critical_mass(row, col)
+                    proximity = cell['count'] / critical_mass
+                    
+                    if cell['player'] == player:
+                        # Reward being close to explosion
+                        score += proximity * 10
+                        if cell['count'] == critical_mass - 1:
+                            score += 50  # Bonus for being one away from explosion
+                    else:
+                        # Penalize opponent being close to explosion
+                        score -= proximity * 5
+                        if cell['count'] == critical_mass - 1:
+                            score -= 25
+        
+        return score
+    
+    @staticmethod
+    def stability_score(state: GameState, player: str) -> float:
+        """
+        Heuristic 4: Stability score
+        Rewards stable positions and penalizes vulnerable ones
+        """
+        score = 0
+        opponent = 'B' if player == 'R' else 'R'
+        
+        for row in range(state.rows):
+            for col in range(state.cols):
+                cell = state.board[row][col]
+                if cell['count'] > 0:
+                    critical_mass = state.get_critical_mass(row, col)
+                    stability = (critical_mass - cell['count']) / critical_mass
+                    
+                    if cell['player'] == player:
+                        score += stability * 20
+                    else:
+                        score -= stability * 10
+        
+        return score
+    
+    @staticmethod
+    def chain_potential(state: GameState, player: str) -> float:
+        """
+        Heuristic 5: Chain reaction potential
+        Evaluates potential for beneficial chain reactions
+        """
+        score = 0
+        
+        for row in range(state.rows):
+            for col in range(state.cols):
+                cell = state.board[row][col]
+                if cell['count'] > 0 and cell['player'] == player:
+                    critical_mass = state.get_critical_mass(row, col)
+                    
+                    if cell['count'] >= critical_mass - 1:
+                        # Check neighbors for chain potential
+                        neighbors = [(row-1, col), (row+1, col), (row, col-1), (row, col+1)]
+                        chain_score = 0
+                        
+                        for nr, nc in neighbors:
+                            if 0 <= nr < state.rows and 0 <= nc < state.cols:
+                                neighbor = state.board[nr][nc]
+                                neighbor_critical = state.get_critical_mass(nr, nc)
+                                
+                                if neighbor['count'] > 0:
+                                    if neighbor['player'] != player:
+                                        # Can convert opponent's orb
+                                        chain_score += 15
+                                    
+                                    if neighbor['count'] >= neighbor_critical - 2:
+                                        # Could trigger another explosion
+                                        chain_score += 25
+                        
+                        score += chain_score
+        
+        return score
+    
+    @staticmethod
+    def corner_edge_control(state: GameState, player: str) -> float:
+        """
+        Heuristic 6: Corner and edge control
+        Rewards controlling corners and edges (harder to attack)
+        """
+        score = 0
+        
+        for row in range(state.rows):
+            for col in range(state.cols):
+                cell = state.board[row][col]
+                if cell['count'] > 0:
+                    # Corner cells
+                    if (row == 0 or row == state.rows - 1) and (col == 0 or col == state.cols - 1):
+                        if cell['player'] == player:
+                            score += 30
+                    # Edge cells
+                    elif row == 0 or row == state.rows - 1 or col == 0 or col == state.cols - 1:
+                        if cell['player'] == player:
+                            score += 15
+        
+        return score
+    
+    @staticmethod
+    def combined_heuristic(state: GameState, player: str) -> float:
+        """
+        Combined heuristic using weighted sum of all heuristics
+        """
+        weights = {
+            'orb_count': 1.0,
+            'territory': 2.0,
+            'proximity': 1.5,
+            'stability': 1.2,
+            'chain': 2.5,
+            'corner_edge': 0.8
+        }
+        
+        score = 0
+        score += weights['orb_count'] * Heuristics.orb_count_difference(state, player)
+        score += weights['territory'] * Heuristics.territory_control(state, player)
+        score += weights['proximity'] * Heuristics.critical_mass_proximity(state, player)
+        score += weights['stability'] * Heuristics.stability_score(state, player)
+        score += weights['chain'] * Heuristics.chain_potential(state, player)
+        score += weights['corner_edge'] * Heuristics.corner_edge_control(state, player)
+        
+        return score
+
+# Heuristic function registry
+HEURISTIC_FUNCTIONS = {
+    'orb_count': Heuristics.orb_count_difference,
+    'territory': Heuristics.territory_control,
+    'proximity': Heuristics.critical_mass_proximity,
+    'stability': Heuristics.stability_score,
+    'chain': Heuristics.chain_potential,
+    'corner_edge': Heuristics.corner_edge_control,
+    'combined': Heuristics.combined_heuristic
+}

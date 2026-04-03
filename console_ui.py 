@@ -1,0 +1,237 @@
+import os
+import time
+from utils import GameState, read_game_state, write_game_state
+
+class ConsoleUI:
+    def __init__(self):
+        self.game_state = GameState()
+        self.game_file = 'gamestate.txt'
+        self.human_player = 'R'
+        self.ai_player = 'B'
+    
+    def clear_screen(self):
+        """Clear the console screen"""
+        os.system('cls' if os.name == 'nt' else 'clear')
+    
+    def print_board(self):
+        """Print the game board to console"""
+        print("\n" + "="*50)
+        print("CHAIN REACTION GAME")
+        print("="*50)
+        
+        # Column headers
+        print("   ", end="")
+        for col in range(self.game_state.cols):
+            print(f"  {col}  ", end="")
+        print()
+        
+        # Board rows
+        for row in range(self.game_state.rows):
+            print(f"{row}: ", end="")
+            for col in range(self.game_state.cols):
+                cell = self.game_state.board[row][col]
+                if cell['count'] == 0:
+                    print("  .  ", end="")
+                else:
+                    color_symbol = cell['player']
+                    count = cell['count']
+                    print(f" {count}{color_symbol}  ", end="")
+            print()
+        
+        print("\nLegend: R = Red, B = Blue, . = Empty")
+        
+        # Game statistics
+        red_orbs = self.game_state.count_orbs('R')
+        blue_orbs = self.game_state.count_orbs('B')
+        red_cells = self.game_state.count_cells('R')
+        blue_cells = self.game_state.count_cells('B')
+        
+        print(f"\nRed Player:  {red_orbs} orbs, {red_cells} cells")
+        print(f"Blue Player: {blue_orbs} orbs, {blue_cells} cells")
+        print(f"Current Turn: {'Red' if self.game_state.current_player == 'R' else 'Blue'}")
+        print("-"*50)
+    
+    def get_human_move(self):
+        """Get move input from human player"""
+        while True:
+            try:
+                print(f"\nYour turn (Red)!")
+                print("Enter your move as 'row col' (e.g., '2 3') or 'quit' to exit:")
+                
+                user_input = input("> ").strip().lower()
+                
+                if user_input == 'quit':
+                    return None
+                
+                parts = user_input.split()
+                if len(parts) != 2:
+                    print("Invalid input! Please enter row and column separated by space.")
+                    continue
+                
+                row, col = int(parts[0]), int(parts[1])
+                
+                if not (0 <= row < self.game_state.rows and 0 <= col < self.game_state.cols):
+                    print(f"Invalid position! Row must be 0-{self.game_state.rows-1}, column must be 0-{self.game_state.cols-1}")
+                    continue
+                
+                if not self.game_state.is_valid_move(row, col, self.human_player):
+                    print("Invalid move! You can only place orbs in empty cells or cells with your own orbs.")
+                    continue
+                
+                return (row, col)
+                
+            except ValueError:
+                print("Invalid input! Please enter numbers only.")
+            except KeyboardInterrupt:
+                print("\nGame interrupted by user.")
+                return None
+    
+    def wait_for_ai_move(self):
+        """Wait for AI to make its move"""
+        print("\nAI is thinking...")
+        max_wait = 30  # Maximum wait time
+        start_time = time.time()
+        
+        while time.time() - start_time < max_wait:
+            try:
+                header, state = read_game_state(self.game_file)
+                if header and header.strip() == 'AI Move:':
+                    self.game_state = state
+                    print("AI has made its move!")
+                    return True
+            except:
+                pass
+            
+            time.sleep(0.5)
+            print(".", end="", flush=True)
+        
+        print("\nAI timeout! Something might be wrong with the game engine.")
+        return False
+    
+    def show_game_over(self):
+        """Display game over screen"""
+        self.clear_screen()
+        self.print_board()
+        
+        winner = self.game_state.get_winner()
+        print("\n" + "="*50)
+        print("GAME OVER!")
+        print("="*50)
+        
+        if winner == 'R':
+            print("🎉 Congratulations! You (Red) won! 🎉")
+        elif winner == 'B':
+            print("😔 AI (Blue) won! Better luck next time! 😔")
+        else:
+            print("🤝 It's a draw! 🤝")
+        
+        print("="*50)
+    
+    def show_menu(self):
+        """Show main menu"""
+        self.clear_screen()
+        print("="*50)
+        print("CHAIN REACTION - CONSOLE VERSION")
+        print("="*50)
+        print("1. Start New Game (Human vs AI)")
+        print("2. How to Play")
+        print("3. Quit")
+        print("="*50)
+        
+        while True:
+            choice = input("Select an option (1-3): ").strip()
+            if choice in ['1', '2', '3']:
+                return choice
+            print("Invalid choice! Please enter 1, 2, or 3.")
+    
+    def show_rules(self):
+        """Display game rules"""
+        self.clear_screen()
+        print("="*50)
+        print("HOW TO PLAY CHAIN REACTION")
+        print("="*50)
+        
+        rules = [
+            "1. The game is played on a 9x6 grid.",
+            "2. Players take turns placing orbs in cells.",
+            "3. You can only place orbs in empty cells or cells with your own orbs.",
+            "4. Each cell has a critical mass based on its neighbors:",
+            "   - Corner cells: 2 orbs",
+            "   - Edge cells: 3 orbs", 
+            "   - Center cells: 4 orbs",
+            "5. When a cell reaches critical mass, it explodes!",
+            "6. Explosion sends one orb to each neighboring cell.",
+            "7. Explosions can cause chain reactions.",
+            "8. When you explode into opponent's cells, you capture them!",
+            "9. Win by eliminating all opponent orbs.",
+            "10. Enter moves as 'row col' (e.g., '2 3')."
+        ]
+        
+        for rule in rules:
+            print(rule)
+        
+        print("="*50)
+        input("Press Enter to return to menu...")
+    
+    def run_game(self):
+        """Main game loop"""
+        # Initialize game
+        self.game_state = GameState()
+        write_game_state(self.game_file, 'Human Move:', self.game_state)
+        
+        print("Game started! Make sure the game engine is running.")
+        input("Press Enter when ready to begin...")
+        
+        while not self.game_state.is_terminal():
+            self.clear_screen()
+            self.print_board()
+            
+            if self.game_state.current_player == self.human_player:
+                # Human turn
+                move = self.get_human_move()
+                if move is None:  # User quit
+                    return
+                
+                # Make move
+                self.game_state.make_move(move[0], move[1], self.human_player)
+                
+                # Check for immediate win
+                if self.game_state.is_terminal():
+                    break
+                
+                # Write state for AI
+                write_game_state(self.game_file, 'Human Move:', self.game_state)
+                
+                # Wait for AI response
+                if not self.wait_for_ai_move():
+                    return
+            
+            else:
+                # This shouldn't happen in normal flow, but handle it
+                print("Waiting for AI...")
+                time.sleep(1)
+        
+        # Game over
+        self.show_game_over()
+        input("Press Enter to return to menu...")
+    
+    def run(self):
+        """Main application loop"""
+        while True:
+            choice = self.show_menu()
+            
+            if choice == '1':
+                self.run_game()
+            elif choice == '2':
+                self.show_rules()
+            elif choice == '3':
+                print("Thanks for playing Chain Reaction!")
+                break
+
+def main():
+    """Main function"""
+    ui = ConsoleUI()
+    ui.run()
+
+if __name__ == "__main__":
+    main()

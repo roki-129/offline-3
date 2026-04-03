@@ -1,0 +1,132 @@
+import math
+import time
+from utils import GameState
+from heuristics import HEURISTIC_FUNCTIONS
+
+class MinimaxAgent:
+    def __init__(self, heuristic_name='combined', depth_limit=4, time_limit=5.0):
+        self.heuristic_name = heuristic_name
+        self.heuristic_func = HEURISTIC_FUNCTIONS[heuristic_name]
+        self.depth_limit = depth_limit
+        self.time_limit = time_limit
+        self.nodes_expanded = 0
+        self.start_time = 0
+        
+    def minimax_search(self, state: GameState, player: str):
+        """
+        Main minimax search with alpha-beta pruning
+        Returns: (best_value, best_action)
+        """
+        self.nodes_expanded = 0
+        self.start_time = time.time()
+        
+        legal_moves = state.get_legal_moves(player)
+        if not legal_moves:
+            return None, None
+        
+        best_value = -math.inf
+        best_action = legal_moves[0]
+        alpha = -math.inf
+        beta = math.inf
+        
+        for move in legal_moves:
+            if time.time() - self.start_time > self.time_limit:
+                break
+                
+            # Make move
+            new_state = state.copy()
+            new_state.make_move(move[0], move[1], player)
+            
+            # Get value from minimax
+            value = self._minimax(new_state, self.depth_limit - 1, alpha, beta, False, player)
+            
+            if value > best_value:
+                best_value = value
+                best_action = move
+            
+            alpha = max(alpha, value)
+            if beta <= alpha:
+                break
+        
+        return best_value, best_action
+    
+    def _minimax(self, state: GameState, depth: int, alpha: float, beta: float, 
+                maximizing_player: bool, original_player: str):
+        """
+        Recursive minimax with alpha-beta pruning
+        """
+        self.nodes_expanded += 1
+        
+        # Check time limit
+        if time.time() - self.start_time > self.time_limit:
+            return self.heuristic_func(state, original_player)
+        
+        # Terminal state check
+        if state.is_terminal():
+            winner = state.get_winner()
+            if winner == original_player:
+                return 10000 + depth  # Prefer quicker wins
+            elif winner is None:
+                return 0  # Draw
+            else:
+                return -10000 - depth  # Prefer delayed losses
+        
+        # Depth limit check
+        if depth <= 0:
+            return self.heuristic_func(state, original_player)
+        
+        current_player = state.current_player
+        legal_moves = state.get_legal_moves(current_player)
+        
+        if not legal_moves:
+            return self.heuristic_func(state, original_player)
+        
+        if maximizing_player:
+            max_eval = -math.inf
+            for move in legal_moves:
+                if time.time() - self.start_time > self.time_limit:
+                    break
+                    
+                new_state = state.copy()
+                new_state.make_move(move[0], move[1], current_player)
+                
+                eval_score = self._minimax(new_state, depth - 1, alpha, beta, False, original_player)
+                max_eval = max(max_eval, eval_score)
+                alpha = max(alpha, eval_score)
+                
+                if beta <= alpha:
+                    break  # Alpha-beta pruning
+            
+            return max_eval
+        else:
+            min_eval = math.inf
+            for move in legal_moves:
+                if time.time() - self.start_time > self.time_limit:
+                    break
+                    
+                new_state = state.copy()
+                new_state.make_move(move[0], move[1], current_player)
+                
+                eval_score = self._minimax(new_state, depth - 1, alpha, beta, True, original_player)
+                min_eval = min(min_eval, eval_score)
+                beta = min(beta, eval_score)
+                
+                if beta <= alpha:
+                    break  # Alpha-beta pruning
+            
+            return min_eval
+
+class RandomAgent:
+    """Random agent for testing purposes"""
+    def __init__(self):
+        import random
+        self.random = random
+    
+    def minimax_search(self, state: GameState, player: str):
+        """Returns a random legal move"""
+        legal_moves = state.get_legal_moves(player)
+        if not legal_moves:
+            return None, None
+        
+        move = self.random.choice(legal_moves)
+        return 0, move  # Return 0 as value, random move as action
